@@ -101,6 +101,11 @@ def parse_target(text: str, now: datetime | None = None) -> datetime:
 
 # ---------------------------------------------------------------- rendering
 
+def fmt_hm(minutes: int) -> str:
+    h, m = divmod(minutes, 60)
+    return f"{h:02d}:{m:02d}"
+
+
 def fmt_hms(seconds: int) -> str:
     h, rem = divmod(seconds, 3600)
     m, s = divmod(rem, 60)
@@ -174,7 +179,9 @@ def progress_bar(width: int, frac: float) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
-def draw(win, target: datetime, start: datetime, title: str | None) -> None:
+def draw(
+    win, target: datetime, start: datetime, title: str | None, show_seconds: bool = True
+) -> None:
     now = datetime.now()
     remaining = (target - now).total_seconds()
     passed = remaining <= 0
@@ -182,10 +189,16 @@ def draw(win, target: datetime, start: datetime, title: str | None) -> None:
 
     if passed:
         tag = "H-HOUR" if secs < 60 and secs % 2 == 0 else f"H+{secs // 3600}"
-        clock = "+" + fmt_hms(secs)
-    else:
+        clock = "+" + (fmt_hms(secs) if show_seconds else fmt_hm(secs // 60))
+    elif show_seconds:
         tag = f"H-{secs // 3600}"
         clock = fmt_hms(secs)
+    else:
+        # Round up to the minute so the clock reads 00:00 exactly at the target,
+        # and derive H-N from the shown value so the two never disagree.
+        mins = (secs + 59) // 60
+        tag = f"H-{mins // 60}"
+        clock = fmt_hm(mins)
 
     color_attr = curses.A_BOLD
     if curses.has_colors():
@@ -220,7 +233,7 @@ def draw(win, target: datetime, start: datetime, title: str | None) -> None:
     else:
         blocks.append(([clock], color_attr, False))
 
-    target_label = target.strftime("%Y-%m-%d %a %H:%M:%S")
+    target_label = target.strftime("%Y-%m-%d %a %H:%M:%S" if show_seconds else "%Y-%m-%d %a %H:%M")
     blocks.append(([f"→ {target_label}"], curses.A_DIM, False))
 
     total = (target - start).total_seconds()
@@ -245,7 +258,9 @@ def draw(win, target: datetime, start: datetime, title: str | None) -> None:
     curses.doupdate()
 
 
-def run(stdscr, target: datetime, title: str | None, bell: bool) -> None:
+def run(
+    stdscr, target: datetime, title: str | None, bell: bool, show_seconds: bool = True
+) -> None:
     curses.curs_set(0)
     stdscr.nodelay(True)
     if curses.has_colors():
@@ -262,7 +277,7 @@ def run(stdscr, target: datetime, title: str | None, bell: bool) -> None:
     start = datetime.now()
     rang = False
     while True:
-        draw(stdscr, target, start, title)
+        draw(stdscr, target, start, title, show_seconds)
         if bell and not rang and datetime.now() >= target:
             curses.beep()
             rang = True
@@ -289,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("target", nargs="*", help="end time: HH:MM[:SS], 'YYYY-MM-DD HH:MM', MM-DD HH:MM or +1h30m")
     parser.add_argument("-t", "--title", help="text shown above the clock")
     parser.add_argument("--no-bell", action="store_true", help="don't beep at H-hour")
+    parser.add_argument("-s", "--no-seconds", action="store_true", help="show hours and minutes only")
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -308,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
 
     locale.setlocale(locale.LC_ALL, "")
     try:
-        curses.wrapper(run, target, args.title, not args.no_bell)
+        curses.wrapper(run, target, args.title, not args.no_bell, not args.no_seconds)
     except KeyboardInterrupt:
         pass
     return 0

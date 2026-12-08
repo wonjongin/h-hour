@@ -39,6 +39,7 @@ h-hour "2026-12-31 23:59"
 h-hour "12-25 10:00"            # this year (next year if it has passed)
 h-hour +90m                     # relative to now
 h-hour +1h30m -t "Launch"       # with a title
+h-hour 10:30 -s                 # hours and minutes only
 h-hour                          # asks for the time
 ```
 
@@ -46,6 +47,7 @@ h-hour                          # asks for the time
 | --- | --- |
 | `-t`, `--title` | Text shown above the clock |
 | `--no-bell` | Don't beep when time is up |
+| `-s`, `--no-seconds` | Show hours and minutes only (`08:16`), rounded up to the minute |
 
 Press `q` or `Esc` to quit.
 
