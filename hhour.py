@@ -156,6 +156,18 @@ def put_center(win, y: int, text: str, attr: int = 0) -> None:
     put(win, y, max(0, (w - display_width(text)) // 2), text, attr)
 
 
+def put_pixels(win, y: int, line: str, attr: int) -> None:
+    """Draw a big_lines row as reverse-video spaces.
+
+    Filled cells become solid background color, so there are no gaps from
+    the font's line spacing like there are with the full block glyph.
+    """
+    w = win.getmaxyx()[1]
+    x0 = max(0, (w - len(line)) // 2)
+    for m in re.finditer("█+", line):
+        put(win, y, x0 + m.start(), " " * len(m.group()), attr | curses.A_REVERSE)
+
+
 def progress_bar(width: int, frac: float) -> str:
     frac = min(1.0, max(0.0, frac))
     filled = int(round(width * frac))
@@ -196,32 +208,35 @@ def draw(win, target: datetime, start: datetime, title: str | None) -> None:
     if tag_scale and big_width(tag, tag_scale) > w - 4:
         tag_scale = pick_scale(tag, w - 4, GLYPH_ROWS)
 
-    blocks: list[tuple[list[str], int]] = []
+    blocks: list[tuple[list[str], int, bool]] = []  # (lines, attr, is_pixels)
     if title:
-        blocks.append(([title], curses.A_BOLD))
+        blocks.append(([title], curses.A_BOLD, False))
     if tag_scale:
-        blocks.append((big_lines(tag, tag_scale), color_attr))
+        blocks.append((big_lines(tag, tag_scale), color_attr, True))
     else:
-        blocks.append(([tag], color_attr))
+        blocks.append(([tag], color_attr, False))
     if clock_scale:
-        blocks.append((big_lines(clock, clock_scale), color_attr))
+        blocks.append((big_lines(clock, clock_scale), color_attr, True))
     else:
-        blocks.append(([clock], color_attr))
+        blocks.append(([clock], color_attr, False))
 
     target_label = target.strftime("%Y-%m-%d %a %H:%M:%S")
-    blocks.append(([f"→ {target_label}"], curses.A_DIM))
+    blocks.append(([f"→ {target_label}"], curses.A_DIM, False))
 
     total = (target - start).total_seconds()
     frac = 1.0 if total <= 0 else (now - start).total_seconds() / total
     bar_w = max(10, min(60, w - 10))
-    blocks.append(([f"{progress_bar(bar_w, frac)} {min(100, int(frac * 100)):3d}%"], 0))
+    blocks.append(([f"{progress_bar(bar_w, frac)} {min(100, int(frac * 100)):3d}%"], 0, False))
 
     spacing = 1
     content_h = sum(len(b[0]) for b in blocks) + spacing * (len(blocks) - 1)
     y = max(0, (h - content_h) // 2)
-    for lines, attr in blocks:
+    for lines, attr, is_pixels in blocks:
         for line in lines:
-            put_center(win, y, line, attr)
+            if is_pixels:
+                put_pixels(win, y, line, attr)
+            else:
+                put_center(win, y, line, attr)
             y += 1
         y += spacing
 
